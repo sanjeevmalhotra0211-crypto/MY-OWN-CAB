@@ -51,52 +51,45 @@ dst = 'android/app/src/main/res'
 shutil.copytree(src, dst, dirs_exist_ok=True)
 print('Android project patched OK')
 
+
+
 # Disable crashing Android Lint detector tasks during APK build
 for f in glob.glob('android/app/build.gradle*'):
     if f.endswith('.kts'):
-        block = '''
+        block = """
 
 // Workaround for Android Lint detector crash
-tasks.configureEach { task ->
-    if (task.name.startsWith("lint", ignoreCase = true)) {
-        task.enabled = false
+tasks.configureEach {
+    if (name.startsWith("lint", ignoreCase = true)) {
+        enabled = false
     }
 }
-'''
+"""
     else:
-        block = '''
+        block = """
 
 // Workaround for Android Lint detector crash
 tasks.configureEach { task ->
-    if (task.name.toLowerCase().contains("lint")) {
+    if (task.name.toLowerCase().startsWith("lint")) {
         task.enabled = false
     }
 }
-'''
+"""
     with open(f, 'a', encoding='utf-8') as out:
         out.write(block)
 
-print("Android Lint crash workaround added")
+# Add Maven Central mirror to reduce HTTP 429 failures
+for settings in ['android/settings.gradle.kts', 'android/settings.gradle']:
+    if os.path.exists(settings):
+        content = open(settings, encoding='utf-8').read()
+        mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }'
 
-# Add Google-hosted Maven Central mirror to avoid HTTP 429 rate limits
-settings = 'android/settings.gradle.kts'
+        if mirror not in content:
+            content = re.sub(
+                r'repositories\s*\{',
+                lambda m: m.group(0) + '\n        ' + mirror,
+                content
+            )
+            open(settings, 'w', encoding='utf-8').write(content)
 
-if os.path.exists(settings):
-    with open(settings, 'r', encoding='utf-8') as f:
-        content = f.read()
-
-    mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }'
-
-    if mirror not in content:
-        content = re.sub(
-            r'repositories\s*\{',
-            lambda m: m.group(0) + '\n        ' + mirror,
-            content
-        )
-
-        with open(settings, 'w', encoding='utf-8') as f:
-            f.write(content)
-
-    print("Maven Central mirror configured")
-else:
-    print("WARNING: settings.gradle.kts not found")
+print("PATCH UPDATED SUCCESSFULLY")
