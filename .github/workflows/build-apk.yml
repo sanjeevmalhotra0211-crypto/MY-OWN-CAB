@@ -50,6 +50,22 @@ jobs:
           rm -rf test
           python3 tool/patch_android.py
 
+          
+      - name: Disable Android Lint tasks in all modules
+        run: |
+          cat >> android/build.gradle.kts <<'EOF'
+
+          // Workaround for Android Lint analyzer compatibility crash
+          subprojects {
+              tasks.configureEach {
+                  if (name.startsWith("lint", ignoreCase = true)) {
+                      enabled = false
+                  }
+              }
+          }
+          EOF
+concurrency: 
+
       - run: flutter pub get
 
       - name: Build release APK
