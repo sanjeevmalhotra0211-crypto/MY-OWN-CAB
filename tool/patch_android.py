@@ -77,3 +77,26 @@ tasks.configureEach { task ->
         out.write(block)
 
 print("Android Lint crash workaround added")
+
+# Add Google-hosted Maven Central mirror to avoid HTTP 429 rate limits
+settings = 'android/settings.gradle.kts'
+
+if os.path.exists(settings):
+    with open(settings, 'r', encoding='utf-8') as f:
+        content = f.read()
+
+    mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }'
+
+    if mirror not in content:
+        content = re.sub(
+            r'repositories\s*\{',
+            lambda m: m.group(0) + '\n        ' + mirror,
+            content
+        )
+
+        with open(settings, 'w', encoding='utf-8') as f:
+            f.write(content)
+
+    print("Maven Central mirror configured")
+else:
+    print("WARNING: settings.gradle.kts not found")
