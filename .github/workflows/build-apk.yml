@@ -1,0 +1,70 @@
+name: Build My Own Cab APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      API_BASE: ${{ secrets.API_BASE }}
+      FB_API_KEY: ${{ secrets.FB_API_KEY }}
+      FB_APP_ID: ${{ secrets.FB_APP_ID }}
+      FB_SENDER_ID: ${{ secrets.FB_SENDER_ID }}
+      FB_PROJECT_ID: ${{ secrets.FB_PROJECT_ID }}
+      KS: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        run: |
+          for v in API_BASE FB_API_KEY FB_APP_ID FB_SENDER_ID FB_PROJECT_ID; do
+            if [ -z "${!v}" ]; then echo "::error::GitHub secret $v is missing (Settings > Secrets and variables > Actions)"; exit 1; fi
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # Optional but recommended: fixed signing key so the Firebase SHA-1 never changes between builds.
+      - name: Restore fixed debug keystore (optional)
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > ~/.android/debug.keystore; fi
+
+      - name: Create Android project files
+        run: |
+          cp -r lib /tmp/lib_bak
+          cp pubspec.yaml /tmp/pubspec_bak.yaml
+          flutter create . --platforms=android --org in.myowncab --project-name my_own_cab
+          rm -rf lib && cp -r /tmp/lib_bak lib
+          cp /tmp/pubspec_bak.yaml pubspec.yaml
+          rm -rf test
+          python3 tool/patch_android.py
+
+      - run: flutter pub get
+
+      - name: Build release APK
+        run: |
+          flutter build apk --release \
+            --dart-define=API_BASE="$API_BASE" \
+            --dart-define=FB_API_KEY="$FB_API_KEY" \
+            --dart-define=FB_APP_ID="$FB_APP_ID" \
+            --dart-define=FB_SENDER_ID="$FB_SENDER_ID" \
+            --dart-define=FB_PROJECT_ID="$FB_PROJECT_ID"
+
+      - name: Show signing fingerprints (add SHA-1 and SHA-256 in Firebase)
+        run: keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1|SHA256" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my-own-cab-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
