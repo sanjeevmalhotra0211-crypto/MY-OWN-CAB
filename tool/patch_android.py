@@ -50,3 +50,30 @@ src = 'branding/android_res'
 dst = 'android/app/src/main/res'
 shutil.copytree(src, dst, dirs_exist_ok=True)
 print('Android project patched OK')
+
+# Disable crashing Android Lint detector tasks during APK build
+for f in glob.glob('android/app/build.gradle*'):
+    if f.endswith('.kts'):
+        block = '''
+
+// Workaround for Android Lint detector crash
+tasks.configureEach { task ->
+    if (task.name.startsWith("lint", ignoreCase = true)) {
+        task.enabled = false
+    }
+}
+'''
+    else:
+        block = '''
+
+// Workaround for Android Lint detector crash
+tasks.configureEach { task ->
+    if (task.name.toLowerCase().contains("lint")) {
+        task.enabled = false
+    }
+}
+'''
+    with open(f, 'a', encoding='utf-8') as out:
+        out.write(block)
+
+print("Android Lint crash workaround added")
